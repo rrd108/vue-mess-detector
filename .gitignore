@@ -9,3 +9,4 @@ notes.md
 dist
 # npm auth token
 .npmrc
+.env
