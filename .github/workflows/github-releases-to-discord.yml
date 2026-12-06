@@ -10,6 +10,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
+      - name: Fallback release title to tag name when missing
+        if: github.event.release.name == null || github.event.release.name == ''
+        run: |
+          tmp=$(mktemp)
+          jq 'if (.release.name // "") == "" then .release.name = .release.tag_name else . end' "$GITHUB_EVENT_PATH" > "$tmp"
+          cp "$tmp" "$GITHUB_EVENT_PATH"
+          rm -f "$tmp"
+
       - name: Github Releases To Discord
         uses: SethCohen/github-releases-to-discord@v1.20.0
         with:

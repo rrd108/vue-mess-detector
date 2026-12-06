@@ -86,7 +86,7 @@ if [ $PREV_STEP -eq 1 ];then
     git push vue-mess-detector "v$new_version"
 
     echo "👉 Creating a new release on GitHub"
-    gh release create "v$new_version" --notes "$release_notes"
+    gh release create "v$new_version" --title "v$new_version" --notes "$release_notes"
 
   else
     echo -e $'\n' "${RED} \u2a2f Repository is not clean. ${NC} Please commit or stash your changes before running this script." $'\n'
