@@ -24,6 +24,43 @@ By incorporating static code analysis into your development workflow, you can:
 
 ## ⬇️ Installation
 
+<video src="/first-scan.mp4" controls playsinline preload="metadata" width="1280" height="720" style="width: 100%; height: auto;" aria-label="Install Vue Mess Detector and fix a missing key in a v-for loop"></video>
+
+To follow along, save this component as `src/ItemList.vue` in a Vue project. Each item has a unique `id`, but the loop doesn't use it yet.
+
+```vue
+<script setup lang="ts">
+defineProps<{ items: { id: number, name: string }[] }>()
+</script>
+
+<template>
+  <ul>
+    <li v-for="item in items">{{ item.name }}</li>
+  </ul>
+</template>
+```
+
+From the project root, install Vue Mess Detector and scan `src`.
+
+```bash
+npm install vue-mess-detector --save-dev
+npx vue-mess-detector analyze src
+```
+
+With just this component, the scan reports one error (`v-for has no key`) and 85% code health. To see the error under `src/ItemList.vue`, group results by file and run only the [keyed `v-for` rule](/rules/vue-essential/vfor-no-key).
+
+```bash
+npx vue-mess-detector analyze src --group=file --apply=vforNoKey
+```
+
+Add `:key="item.id"` to the repeated `<li>` so Vue can track each item when the order changes.
+
+```vue
+<li v-for="item in items" :key="item.id">{{ item.name }}</li>
+```
+
+Save the file and rerun the same focused scan. It now reports `No code smells detected!` and 100% code health for this rule.
+
 ### From npm registry
 
 ::: code-group
