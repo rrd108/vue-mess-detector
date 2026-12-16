@@ -46,72 +46,60 @@ else
 fi
 echo "👉 Release type: $VERSION_TYPE (commits since $last_tag)"
 
-echo $'\n' "Running Frontend Tests" $'\n'
-yarn test
-if [ $? -eq 0 ]; then
-  echo -e $'\n' "${GREEN} \u2714 All frontend tests passed ${NC}" $'\n'
-  PREV_STEP=1
-else
-  echo -e $'\n' "${RED} \u2a2f Some frontend tests failed ${NC}" $'\n'
-  PREV_STEP=0
-fi
-
-if [ $PREV_STEP -eq 1 ];then
-  echo $'\n' "Check docs for missing rules" $'\n'
-  yarn docs:missing
-fi
-
-if [ $PREV_STEP -eq 1 ];then
-  echo $'\n' "Check rules for missing parts" $'\n'
-  yarn rules:missing
-fi
-
-if [ $PREV_STEP -eq 1 ];then
-  echo $'\n' "Run linter" $'\n'
-  yarn lint
-fi
-
-if [ $PREV_STEP -eq 1 ];then
-  echo $'\n' "Run build to generate dist files" $'\n'
-  yarn build
-fi
-
-if [ $PREV_STEP -eq 1 ];then
-  # Run git status and capture the output
-  git_status=$(git status --porcelain)
-
-  # Check if the repository is clean
-  if [ -z "$git_status" ]; then
-    # Collect release notes from commits since the last release
-    release_notes=$(git log "${last_tag}..HEAD" --pretty="%s" | awk -v prefix="* " '/^(feat|fix|docs|test|chore|refactor|style)/{print prefix $0}')
-
-    echo "👉 Publishing the new version to npmjs.com"
-    # npm version bumps package.json, commits and tags; publish uses the token, so no OTP prompt
-    if ! npm version "$VERSION_TYPE" || ! npm publish --registry "$NPM_REGISTRY" "--//registry.npmjs.org/:_authToken=$NPM_TOKEN"; then
-      echo -e $'\n' "${RED} \u2a2f Publishing to npm failed. ${NC} Nothing was pushed to git or GitHub." $'\n'
-      exit 1
-    fi
-
-    # Capture the new version number
-    new_version=$(node -p "require('./package.json').version")
-    
-    # Update the version field in jsr.json
-    jq ".version = \"$new_version\"" jsr.json > tmp.json && mv tmp.json jsr.json
-
-    echo "👉 jsr.json updated with the new version: $new_version"
-    # Commit the changes to Git
-    git add jsr.json package.json
-    git commit -m "Bump version to $new_version"
-
-    echo "👉 Pushing new version to git: $new_version"
-    git push vue-mess-detector main
-    git push vue-mess-detector "v$new_version"
-
-    echo "👉 Creating a new release on GitHub"
-    gh release create "v$new_version" --notes "$release_notes"
-
-  else
-    echo -e $'\n' "${RED} \u2a2f Repository is not clean. ${NC} Please commit or stash your changes before running this script." $'\n'
+# Run one pre-release check; stop the whole release if it fails.
+run_step() {
+  local title="$1"
+  shift
+  echo $'\n' "$title" $'\n'
+  if ! "$@"; then
+    echo -e $'\n' "${RED} \u2a2f $title failed. ${NC} Nothing was published." $'\n'
     exit 1
   fi
+}
+
+run_step "Running Frontend Tests" yarn test
+echo -e $'\n' "${GREEN} \u2714 All frontend tests passed ${NC}" $'\n'
+run_step "Check docs for missing rules" yarn docs:missing
+run_step "Check rules for missing parts" yarn rules:missing
+run_step "Run linter" yarn lint
+run_step "Run build to generate dist files" yarn build
+
+# The release needs a clean working tree
+if [ -n "$(git status --porcelain)" ]; then
+  echo -e $'\n' "${RED} \u2a2f Repository is not clean. ${NC} Please commit or stash your changes before running this script." $'\n'
+  exit 1
 fi
+
+# Collect release notes from commits since the last release
+release_notes=$(git log "${last_tag}..HEAD" --pretty="%s" | awk -v prefix="* " '/^(feat|fix|docs|test|chore|refactor|style)/{print prefix $0}')
+
+echo "👉 Publishing the new version to npmjs.com"
+# npm version bumps package.json, commits and tags; publish uses the token, so no OTP prompt
+start_commit=$(git rev-parse HEAD)
+if ! npm version "$VERSION_TYPE"; then
+  echo -e $'\n' "${RED} \u2a2f npm version failed. ${NC} Nothing was published." $'\n'
+  exit 1
+fi
+new_version=$(node -p "require('./package.json').version")
+if ! npm publish --registry "$NPM_REGISTRY" "--//registry.npmjs.org/:_authToken=$NPM_TOKEN"; then
+  # Undo the local version commit and tag so the next run bumps from the same version
+  git tag -d "v$new_version"
+  git reset --hard "$start_commit"
+  echo -e $'\n' "${RED} \u2a2f Publishing to npm failed. ${NC} The local v$new_version commit and tag were removed; nothing was pushed to git or GitHub." $'\n'
+  exit 1
+fi
+
+# Update the version field in jsr.json
+jq ".version = \"$new_version\"" jsr.json > tmp.json && mv tmp.json jsr.json
+
+echo "👉 jsr.json updated with the new version: $new_version"
+# Commit the changes to Git
+git add jsr.json package.json
+git commit -m "Bump version to $new_version"
+
+echo "👉 Pushing new version to git: $new_version"
+git push vue-mess-detector main
+git push vue-mess-detector "v$new_version"
+
+echo "👉 Creating a new release on GitHub"
+gh release create "v$new_version" --notes "$release_notes"

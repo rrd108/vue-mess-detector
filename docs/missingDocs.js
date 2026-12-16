@@ -1,5 +1,6 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
+import process from 'node:process'
 import { camelToKebab } from '../src/helpers/caseTransform.js'
 
 console.log('🛟  Checking if documentation has all rules')
@@ -123,6 +124,7 @@ const main = async () => {
       missingDocs.forEach(({ srcFile, expectedDoc }) => {
         console.log(`- ${srcFile} -> ${expectedDoc}`)
       })
+      process.exitCode = 1
     }
     else {
       console.log('👉 All documentation files are present.')
@@ -136,6 +138,7 @@ const main = async () => {
       sidebarMissingRules.forEach((rule) => {
         console.log(`- ${rule}`)
       })
+      process.exitCode = 1
     }
 
     const missingFromIndex = await checkIndexFiles(docsDirectory, rulesetIndexes)
@@ -149,6 +152,7 @@ const main = async () => {
           missingRules.forEach(rule => console.log(`  - ./docs/rules/${rulesetName}/index.md : ${rule}`))
         }
       })
+      process.exitCode = 1
     }
     else {
       console.log('👉 All rules are properly listed in their respective index files.')
@@ -156,6 +160,7 @@ const main = async () => {
   }
   catch (error) {
     console.error('🙀 An error occurred:', error)
+    process.exitCode = 1
   }
 }
 
