@@ -11,16 +11,17 @@ then
     exit
 fi
 
-# Load NPM_TOKEN (npm automation token, no OTP needed) from .env
+# Load NPM_TOKEN (npm granular access token) from .env
 if [ -f .env ]; then
   set -a; . ./.env; set +a
 fi
 if [ -z "$NPM_TOKEN" ]; then
-  echo "NPM_TOKEN is not set. Add NPM_TOKEN=<npm automation token> to the .env file."
+  echo "NPM_TOKEN is not set. Add NPM_TOKEN=<npm granular access token> to the .env file."
   exit 1
 fi
 NPM_REGISTRY="https://registry.npmjs.org/"
-if ! npm whoami --registry "$NPM_REGISTRY" "--//registry.npmjs.org/:_authToken=$NPM_TOKEN" > /dev/null; then
+NPM_AUTH=(--registry "$NPM_REGISTRY" "--//registry.npmjs.org/:_authToken=$NPM_TOKEN")
+if ! npm whoami "${NPM_AUTH[@]}" > /dev/null; then
   echo "npm authentication with NPM_TOKEN failed"
   exit 1
 fi
@@ -74,18 +75,37 @@ fi
 release_notes=$(git log "${last_tag}..HEAD" --pretty="%s" | awk -v prefix="* " '/^(feat|fix|docs|test|chore|refactor|style)/{print prefix $0}')
 
 echo "👉 Publishing the new version to npmjs.com"
-# npm version bumps package.json, commits and tags; publish uses the token, so no OTP prompt
+# npm version bumps package.json, commits and tags.
+# npm requires staged publishing: the token stages the package without 2FA,
+# then `npm stage approve` asks the maintainer for 2FA and makes it public.
 start_commit=$(git rev-parse HEAD)
 if ! npm version "$VERSION_TYPE"; then
   echo -e $'\n' "${RED} \u2a2f npm version failed. ${NC} Nothing was published." $'\n'
   exit 1
 fi
 new_version=$(node -p "require('./package.json').version")
-if ! npm publish --registry "$NPM_REGISTRY" "--//registry.npmjs.org/:_authToken=$NPM_TOKEN"; then
-  # Undo the local version commit and tag so the next run bumps from the same version
+
+# Undo the local version commit and tag so the next run bumps from the same version
+rollback_version() {
   git tag -d "v$new_version"
   git reset --hard "$start_commit"
-  echo -e $'\n' "${RED} \u2a2f Publishing to npm failed. ${NC} The local v$new_version commit and tag were removed; nothing was pushed to git or GitHub." $'\n'
+}
+
+if ! npm stage publish "${NPM_AUTH[@]}"; then
+  rollback_version
+  echo -e $'\n' "${RED} \u2a2f Staging the package on npm failed. ${NC} The local v$new_version commit and tag were removed; nothing was pushed to git or GitHub." $'\n'
+  exit 1
+fi
+
+package_name=$(node -p "require('./package.json').name")
+stage_id=$(npm stage list "$package_name" --json "${NPM_AUTH[@]}" \
+  | node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { const item = JSON.parse(s).find(i => i.version === process.argv[1]); if (item) console.log(item.id) })' "$new_version")
+
+echo "👉 Approve the staged v$new_version on npm (asks for 2FA)"
+if [ -z "$stage_id" ] || ! npm stage approve "$stage_id" "${NPM_AUTH[@]}"; then
+  rollback_version
+  echo -e $'\n' "${RED} \u2a2f v$new_version is staged on npm but not approved. ${NC} The local v$new_version commit and tag were removed; nothing was pushed to git or GitHub." $'\n'
+  echo "Run 'npm stage list $package_name' to find the stage id, then 'npm stage reject <id>' before running this script again."
   exit 1
 fi
 
