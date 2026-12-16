@@ -91,22 +91,52 @@ rollback_version() {
   git reset --hard "$start_commit"
 }
 
-if ! npm stage publish "${NPM_AUTH[@]}"; then
+package_name=$(node -p "require('./package.json').name")
+
+# Print "<id> <status> <shasum>" of the staged package for this version, if there is one
+staged_item() {
+  npm stage list "$package_name" --json "${NPM_AUTH[@]}" \
+    | node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { const i = JSON.parse(s).find(i => i.version === process.argv[1]); if (i) console.log(i.id, i.status, i.shasum) })' "$new_version"
+}
+
+stage_fail() {
   rollback_version
-  echo -e $'\n' "${RED} \u2a2f Staging the package on npm failed. ${NC} The local v$new_version commit and tag were removed; nothing was pushed to git or GitHub." $'\n'
+  echo -e $'\n' "${RED} \u2a2f $1 ${NC} The local v$new_version commit and tag were removed; nothing was pushed to git or GitHub." $'\n'
+  [ -n "$2" ] && echo "$2"
   exit 1
+}
+
+read -r stage_id stage_status stage_shasum <<< "$(staged_item)"
+if [ -n "$stage_id" ]; then
+  # A previous run already staged this version: reuse it only if it holds exactly this tarball
+  local_shasum=$(npm pack --dry-run --json 2>/dev/null | node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => console.log(JSON.parse(s)[0].shasum))')
+  if [ "$local_shasum" != "$stage_shasum" ]; then
+    stage_fail "v$new_version is already staged on npm with different contents." "Discard it with 'npm stage reject $stage_id', then run this script again."
+  fi
+  echo "👉 Reusing the already staged v$new_version ($stage_id)"
+else
+  if ! npm stage publish "${NPM_AUTH[@]}"; then
+    stage_fail "Staging the package on npm failed."
+  fi
+  read -r stage_id stage_status stage_shasum <<< "$(staged_item)"
+  [ -z "$stage_id" ] && stage_fail "Could not find the staged v$new_version on npm." "Run 'npm stage list $package_name' to check it."
 fi
 
-package_name=$(node -p "require('./package.json').name")
-stage_id=$(npm stage list "$package_name" --json "${NPM_AUTH[@]}" \
-  | node -e 'let s = ""; process.stdin.on("data", d => s += d).on("end", () => { const item = JSON.parse(s).find(i => i.version === process.argv[1]); if (item) console.log(item.id) })' "$new_version")
+# npm runs an automated review on staged packages; it can only be approved after that
+waited=0
+while [ "$stage_status" = "validating" ]; do
+  if [ $waited -ge 1200 ]; then
+    stage_fail "npm is still reviewing the staged v$new_version after 20 minutes." "Run this script again later: it will reuse the staged package."
+  fi
+  echo "⏳ npm is reviewing the staged package, waiting..."
+  sleep 20
+  waited=$((waited + 20))
+  read -r stage_id stage_status stage_shasum <<< "$(staged_item)"
+done
 
 echo "👉 Approve the staged v$new_version on npm (asks for 2FA)"
-if [ -z "$stage_id" ] || ! npm stage approve "$stage_id" "${NPM_AUTH[@]}"; then
-  rollback_version
-  echo -e $'\n' "${RED} \u2a2f v$new_version is staged on npm but not approved. ${NC} The local v$new_version commit and tag were removed; nothing was pushed to git or GitHub." $'\n'
-  echo "Run 'npm stage list $package_name' to find the stage id, then 'npm stage reject <id>' before running this script again."
-  exit 1
+if ! npm stage approve "$stage_id" "${NPM_AUTH[@]}"; then
+  stage_fail "v$new_version is staged on npm but not approved." "Run this script again to retry the approval: it will reuse the staged package."
 fi
 
 # Update the version field in jsr.json
