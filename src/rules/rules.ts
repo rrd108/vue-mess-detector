@@ -64,6 +64,7 @@ export const RULES = {
   ],
   'security': [
     'apiWithoutMethod',
+    'cors',
     'rateLimiter',
   ],
 }
