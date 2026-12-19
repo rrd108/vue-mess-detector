@@ -2,7 +2,9 @@
 
 `emptyLinesInComponentOptions` warns when two adjacent options each span multiple lines and have no blank line between them. A blank line makes it easier to see where one option ends and the next begins.
 
-The rule checks direct properties of `export default { ... }`, `defineComponent({ ... })`, and `new Vue({ ... })` in conventional Vue `<script>` blocks and standalone JavaScript and TypeScript files. It skips `<script setup>`, nested data objects, and unrelated declarations.
+The rule checks direct properties of `export default { ... }`, `defineComponent({ ... })`, and `new Vue({ ... })` in conventional Vue `<script>` blocks. In standalone JavaScript and TypeScript files it checks only `defineComponent({ ... })` and `new Vue({ ... })`, so a plain `export default { ... }` such as a config file is not treated as a component. It skips `<script setup>`, nested data objects, and unrelated declarations.
+
+The warning names the line of the option that needs a blank line above it. In `.vue` files this is the line in the file, not the line inside the `<script>` block.
 
 ## Example that triggers a warning
 

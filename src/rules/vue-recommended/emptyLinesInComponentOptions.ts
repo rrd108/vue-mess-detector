@@ -22,23 +22,26 @@ const checkOptions = (options: ObjectExpression, source: string, filePath: strin
         file: filePath,
         rule: '<text_info>vue-recommended ~ empty lines in component options</text_info>',
         description: '👉 <text_warn>Separate consecutive multiline component options with an empty line.</text_warn> See: https://vue-mess-detector.webmania.cc/rules/vue-recommended/empty-lines-in-component-options.html',
-        message: `Add an empty line between <bg_warn>${previous.name}</bg_warn> and <bg_warn>${name}</bg_warn>. 🚨`,
+        message: `line #${loc.start.line} Add an empty line between <bg_warn>${previous.name}</bg_warn> and <bg_warn>${name}</bg_warn>. 🚨`,
       })
     }
     previous = { name, end: loc.end.index }
   }
 }
 
-export const checkEmptyLinesInComponentOptions = (script: Pick<SFCScriptBlock, 'content' | 'lang'> | null, filePath: string) => {
+export const checkEmptyLinesInComponentOptions = (script: Pick<SFCScriptBlock, 'content' | 'lang'> & Partial<Pick<SFCScriptBlock, 'loc'>> | null, filePath: string) => {
   if (!script?.content) {
     return
   }
 
   const { content, lang } = script
+  const isVueFile = filePath.endsWith('.vue')
   let ast
   try {
     ast = babelParse(content, {
       sourceType: 'module',
+      // Report lines in the file, not inside the <script> block.
+      startLine: script.loc?.start.line ?? 1,
       plugins: lang === 'ts' || filePath.endsWith('.ts') ? ['typescript'] : ['typescript', 'jsx'],
     })
   }
@@ -47,7 +50,8 @@ export const checkEmptyLinesInComponentOptions = (script: Pick<SFCScriptBlock, '
   }
 
   const visit = (node: Node) => {
-    if (node.type === 'ExportDefaultDeclaration' && node.declaration.type === 'ObjectExpression') {
+    // A bare `export default { ... }` is only a component in a .vue file.
+    if (isVueFile && node.type === 'ExportDefaultDeclaration' && node.declaration.type === 'ObjectExpression') {
       checkOptions(node.declaration, content, filePath)
     }
     else if ((node.type === 'CallExpression' && node.callee.type === 'Identifier' && node.callee.name === 'defineComponent')

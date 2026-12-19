@@ -20,7 +20,7 @@ describe('emptyLinesInComponentOptions', () => {
       file,
       rule: '<text_info>vue-recommended ~ empty lines in component options</text_info>',
       description: expect.stringContaining('<text_warn>'),
-      message: 'Add an empty line between <bg_warn>data</bg_warn> and <bg_warn>computed</bg_warn>. 🚨',
+      message: 'line #4 Add an empty line between <bg_warn>data</bg_warn> and <bg_warn>computed</bg_warn>. 🚨',
     }])
     expect(reportEmptyLinesInComponentOptions()).toEqual([])
   })
@@ -40,6 +40,20 @@ describe('emptyLinesInComponentOptions', () => {
     const offenses = reportEmptyLinesInComponentOptions()
     expect(offenses).toHaveLength(1)
     expect(offenses[0].description).toContain('https://vue-mess-detector.webmania.cc/rules/vue-recommended/empty-lines-in-component-options.html')
+  })
+
+  it.each(['config.js', 'config.ts'])('ignores a bare export default object in %s', (filePath) => {
+    const config = `export default {\n  server: {\n    port: 1,\n  },\n  build: {\n    out: 'x',\n  },\n}`
+    checkEmptyLinesInComponentOptions({ content: config }, filePath)
+    expect(reportEmptyLinesInComponentOptions()).toEqual([])
+  })
+
+  it('reports the line in the .vue file, not inside the script block', () => {
+    const { descriptor } = parse(`<template>\n  <div />\n</template>\n\n<script>\nexport default {\n${options}\n}\n</script>\n`)
+    checkRules(descriptor, file, ['emptyLinesInComponentOptions'], DEFAULT_OVERRIDE_CONFIG)
+    const offenses = reportEmptyLinesInComponentOptions()
+    expect(offenses).toHaveLength(1)
+    expect(offenses[0].message).toMatch(/^line #10 /)
   })
 
   it.each([
