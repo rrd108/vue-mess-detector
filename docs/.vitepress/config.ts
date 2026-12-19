@@ -61,6 +61,7 @@ export default defineConfig({
               ] },
               { text: 'Vue Recommended', link: '/rules/vue-recommended', collapsed: true, items: [
                 { text: 'Element Attribute Order', link: '/rules/vue-recommended/element-attribute-order' },
+                { text: 'Empty Lines in Component Options', link: '/rules/vue-recommended/empty-lines-in-component-options' },
                 { text: 'SFC Top-level Element Order', link: '/rules/vue-recommended/top-level-element-order' },
               ] },
               { text: 'Vue Caution', link: '/rules/vue-caution', collapsed: true, items: [

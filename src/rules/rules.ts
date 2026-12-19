@@ -12,6 +12,7 @@ export const RULES = {
   ],
   'vue-recommended': [
     'elementAttributeOrder',
+    'emptyLinesInComponentOptions',
     'topLevelElementOrder',
   ],
   'vue-strong': [
