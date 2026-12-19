@@ -16,13 +16,13 @@ const config = (headers: string) => ({
   })`,
 }) as SFCDescriptor
 
-const wildcard = "'Access-Control-Allow-Origin': '*'"
+const wildcard = '\'Access-Control-Allow-Origin\': \'*\''
 
 describe('checkCors', () => {
   it.each([
     ['nuxt.config.ts', wildcard],
     ['/project/nuxt.config.js', '"access-control-allow-origin": "*"'],
-    ['apps/web/nuxt.config.ts', "'Access-Control-Allow-ORIGIN': '*'"],
+    ['apps/web/nuxt.config.ts', '\'Access-Control-Allow-ORIGIN\': \'*\''],
   ])('warns once for unrestricted origins in %s and resets the report', (file, headers) => {
     checkCors(config(headers), file)
     const offenses = reportCors()
@@ -37,12 +37,12 @@ describe('checkCors', () => {
   })
 
   it.each([
-    "'Access-Control-Allow-Origin': 'https://app.example.com'",
-    "'Cache-Control': 'no-store'",
+    '\'Access-Control-Allow-Origin\': \'https://app.example.com\'',
+    '\'Cache-Control\': \'no-store\'',
     `// ${wildcard}`,
     `/* ${wildcard} */`,
     `example: "${wildcard}"`,
-    "'Access-Control-Allow-Origin': getOrigin()",
+    '\'Access-Control-Allow-Origin\': getOrigin()',
   ])('ignores %s', (headers) => {
     checkCors(config(headers), 'nuxt.config.ts')
     expect(reportCors()).toEqual([])
