@@ -76,7 +76,7 @@ jobs:
         name: Check PNPM
         uses: pnpm/action-setup@v4
         with:
-          version: 9.15.9
+          version: 12.31.0
 
       - if: matrix.package-manager == 'yarn'
         name: Check Yarn
